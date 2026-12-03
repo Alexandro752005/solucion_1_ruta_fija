@@ -27,6 +27,11 @@ public class OtpCodeHasher {
         return hash(context, value.getBytes(StandardCharsets.UTF_8));
     }
 
+    String adaptiveLoginHash(java.util.UUID userId, String token, String code) {
+        byte[] context = "ruta-fija/admin-adaptive-login/v1:".getBytes(StandardCharsets.UTF_8);
+        return hash(context, (userId + ":" + token + ":" + code).getBytes(StandardCharsets.US_ASCII));
+    }
+
     private String hash(byte[] context, byte[] value) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

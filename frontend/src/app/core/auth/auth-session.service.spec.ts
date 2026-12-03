@@ -78,6 +78,29 @@ describe('AuthSessionService', () => {
     expect(storageSpy).not.toHaveBeenCalled();
   });
 
+  it('continúa sin sesión cuando la verificación de correo requiere un desafío adaptativo', async () => {
+    const ticket = {
+      verificationToken: 'legacy-test',
+      otpExpiresAt: '2026-10-14T17:05:00Z',
+      challengeExpiresAt: '2026-10-14T17:30:00Z',
+      emailSent: true,
+    };
+    const login = firstValueFrom(service.login({ email: 'admin@example.test', password: 'test' }));
+    http.expectOne('/api/v1/auth/login').flush({ emailVerificationRequired: true, verification: ticket });
+    await expect(login).resolves.toBe('verification-required');
+
+    const verify = firstValueFrom(service.verifyEmailOtp('123456'));
+    http.expectOne('/api/v1/auth/otp/verify').flush({
+      emailVerificationRequired: true,
+      verification: { ...ticket, verificationToken: 'al1.synthetic' },
+    }, { status: 202, statusText: 'Accepted' });
+    await verify;
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.accessToken()).toBeNull();
+    expect(service.emailOtpChallenge()?.verificationToken).toBe('al1.synthetic');
+    http.expectNone('/api/v1/auth/me');
+  });
+
   it('mantiene el desafío OTP solo en memoria hasta que se verifica', async () => {
     const storageSpy = vi.spyOn(Storage.prototype, 'setItem');
     const loginResult = firstValueFrom(

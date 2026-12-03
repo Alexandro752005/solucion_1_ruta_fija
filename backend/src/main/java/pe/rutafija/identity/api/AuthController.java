@@ -23,6 +23,7 @@ import pe.rutafija.identity.api.dto.EmailOtpResendRequest;
 import pe.rutafija.identity.api.dto.EmailOtpVerificationRequest;
 import pe.rutafija.identity.api.dto.LoginRequest;
 import pe.rutafija.identity.api.dto.WebLoginResponse;
+import pe.rutafija.identity.application.AdaptiveAdminLogin;
 import pe.rutafija.identity.application.AuthService;
 import pe.rutafija.identity.application.EmailOtpTicket;
 import pe.rutafija.identity.application.IssuedSession;
@@ -43,17 +44,20 @@ public class AuthController {
     private final RefreshCookieService cookieService;
     private final LoginRateLimiter loginRateLimiter;
     private final TrustedOriginValidator trustedOriginValidator;
+    private final AdaptiveAdminLogin adaptiveAdminLogin;
 
     public AuthController(
             AuthService authService,
             RefreshCookieService cookieService,
             LoginRateLimiter loginRateLimiter,
-            TrustedOriginValidator trustedOriginValidator
+            TrustedOriginValidator trustedOriginValidator,
+            AdaptiveAdminLogin adaptiveAdminLogin
     ) {
         this.authService = authService;
         this.cookieService = cookieService;
         this.loginRateLimiter = loginRateLimiter;
         this.trustedOriginValidator = trustedOriginValidator;
+        this.adaptiveAdminLogin = adaptiveAdminLogin;
     }
 
     @PostMapping("/login")
@@ -67,6 +71,9 @@ public class AuthController {
         loginRateLimiter.checkAndRecordAttempt(request.email());
         WebLoginResult result = authService.login(request);
         loginRateLimiter.recordSuccess(request.email());
+        if (result.delivery() != null) {
+            return adaptiveChallenge(result.delivery());
+        }
         if (result.requiresEmailVerification()) {
             return ResponseEntity.accepted()
                     .cacheControl(CacheControl.noStore())
@@ -79,12 +86,16 @@ public class AuthController {
     @PostMapping("/otp/verify")
     @SecurityRequirements
     @Operation(summary = "Verificar el correo y completar el primer acceso")
-    public ResponseEntity<AuthTokenResponse> verifyEmailOtp(
+    public ResponseEntity<?> verifyEmailOtp(
             @Valid @RequestBody EmailOtpVerificationRequest request,
             HttpServletRequest servletRequest
     ) {
         trustedOriginValidator.validate(servletRequest);
-        return withRefreshCookie(authService.verifyWebEmailOtp(request.verificationToken(), request.code()));
+        WebLoginResult result = authService.verifyWebEmailOtp(request.verificationToken(), request.code());
+        if (result.delivery() != null) {
+            return adaptiveChallenge(result.delivery());
+        }
+        return withRefreshCookie(result.session());
     }
 
     @PostMapping("/otp/resend")
@@ -95,7 +106,10 @@ public class AuthController {
             HttpServletRequest servletRequest
     ) {
         trustedOriginValidator.validate(servletRequest);
-        EmailOtpTicket ticket = authService.resendEmailOtp(request.verificationToken());
+        String token = request.verificationToken();
+        EmailOtpTicket ticket = AdaptiveAdminLogin.isAdaptive(token)
+                ? adaptiveAdminLogin.deliver(authService.reserveAdaptiveResend(token))
+                : authService.resendEmailOtp(token);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(EmailOtpChallengeResponse.from(ticket));
@@ -143,6 +157,12 @@ public class AuthController {
                 .cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, cookieService.create(session.rawRefreshToken()))
                 .body(WebLoginResponse.authenticated(session));
+    }
+
+    private ResponseEntity<WebLoginResponse> adaptiveChallenge(AdaptiveAdminLogin.Delivery delivery) {
+        return ResponseEntity.accepted()
+                .cacheControl(CacheControl.noStore())
+                .body(WebLoginResponse.verificationRequired(adaptiveAdminLogin.deliver(delivery)));
     }
 
     private String readRefreshToken(HttpServletRequest request) {

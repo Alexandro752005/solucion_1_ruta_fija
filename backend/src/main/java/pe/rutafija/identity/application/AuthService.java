@@ -49,6 +49,7 @@ public class AuthService {
     private final Clock clock;
     private final String dummyPasswordHash;
     private final ConductorProvisioningPolicy conductorProvisioningPolicy;
+    private final AdaptiveAdminLogin adaptiveAdminLogin;
 
     public AuthService(
             AppUserRepository userRepository,
@@ -62,7 +63,8 @@ public class AuthService {
             CurrentUserProvider currentUserProvider,
             SecurityProperties securityProperties,
             Clock clock,
-            ConductorProvisioningPolicy conductorProvisioningPolicy
+            ConductorProvisioningPolicy conductorProvisioningPolicy,
+            AdaptiveAdminLogin adaptiveAdminLogin
     ) {
         this.userRepository = userRepository;
         this.driverRepository = driverRepository;
@@ -76,6 +78,7 @@ public class AuthService {
         this.securityProperties = securityProperties;
         this.clock = clock;
         this.conductorProvisioningPolicy = conductorProvisioningPolicy;
+        this.adaptiveAdminLogin = adaptiveAdminLogin;
         // Generated once at startup so an unknown user still incurs a real bcrypt check.
         this.dummyPasswordHash = passwordEncoder.encode("ruta-fija-dummy-credential");
     }
@@ -90,7 +93,7 @@ public class AuthService {
                 return new WebLoginResult(null, ticket);
             }
         }
-        return new WebLoginResult(issueWebSession(user), null);
+        return completeWebCredentials(user);
     }
 
     /**
@@ -120,10 +123,28 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = EmailOtpCodeRejectedException.class)
-    public IssuedSession verifyWebEmailOtp(String verificationToken, String code) {
+    public WebLoginResult verifyWebEmailOtp(String verificationToken, String code) {
+        if (AdaptiveAdminLogin.isAdaptive(verificationToken)) {
+            return new WebLoginResult(issueWebSession(adaptiveAdminLogin.verify(verificationToken, code)), null);
+        }
         AppUser user = emailOtpService.verify(verificationToken, code);
         requireWebRole(user);
-        return issueWebSession(user);
+        return completeWebCredentials(user);
+    }
+
+    private WebLoginResult completeWebCredentials(AppUser user) {
+        if (user.getRole() == UserRole.ADMIN) {
+            AdaptiveAdminLogin.Delivery delivery = adaptiveAdminLogin.beforeSession(user);
+            if (delivery != null) {
+                return new WebLoginResult(null, null, delivery);
+            }
+        }
+        return new WebLoginResult(issueWebSession(user), null);
+    }
+
+    @Transactional
+    public AdaptiveAdminLogin.Delivery reserveAdaptiveResend(String verificationToken) {
+        return adaptiveAdminLogin.resend(verificationToken);
     }
 
     @Transactional(noRollbackFor = {EmailOtpCodeRejectedException.class, ApplicationException.class})
@@ -184,6 +205,10 @@ public class AuthService {
         boolean passwordMatches = passwordEncoder.matches(request.password(), user.getPasswordHash());
         boolean organizationIsActive = user.getOrganization() == null || user.getOrganization().isActive();
         if (!passwordMatches || !user.isActive() || !organizationIsActive) {
+            if (!passwordMatches && user.isActive() && organizationIsActive && user.getRole() == UserRole.ADMIN
+                    && "LOGIN_FAILED".equals(failureAction)) {
+                adaptiveAdminLogin.recordFailure(user);
+            }
             auditService.record(user, failureAction, Map.of("reason", "INVALID_CREDENTIALS"));
             throw invalidCredentials();
         }

@@ -101,13 +101,16 @@ export class AuthSessionService {
         { withCredentials: true, context: new HttpContext().set(SKIP_AUTH_REFRESH, true) },
       )
       .pipe(
-        tap((response) => {
+        switchMap((response) => {
           this.assertCurrentLifecycle(version);
+          if (response.emailVerificationRequired && response.verification) {
+            this.emailOtpChallengeState.set(response.verification);
+            return of(undefined);
+          }
           this.emailOtpChallengeState.set(null);
           this.applySession(response);
+          return this.loadCurrentUser().pipe(map(() => undefined));
         }),
-        switchMap(() => this.loadCurrentUser()),
-        map(() => undefined),
       ));
   }
 

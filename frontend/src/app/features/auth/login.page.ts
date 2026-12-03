@@ -111,11 +111,7 @@ export class LoginPage {
       .subscribe({
         next: (result) => {
           if (result === 'verification-required') {
-            this.awaitingEmailVerification.set(true);
-            this.form.controls.password.setValue('');
-            this.verificationMessage.set(
-              'Tu correo todavía no está verificado. Ingresa el código de seis dígitos recibido por correo.',
-            );
+            this.showOtpStep();
             return;
           }
           void this.router.navigateByUrl(this.safeReturnUrl());
@@ -131,6 +127,7 @@ export class LoginPage {
   }
 
   verifyEmailOtp(): void {
+    if (this.submitting()) return;
     this.submitError.set(null);
     if (this.otpForm.invalid) {
       this.otpForm.markAllAsTouched();
@@ -141,7 +138,13 @@ export class LoginPage {
       .verifyEmailOtp(this.otpForm.controls.code.value)
       .pipe(finalize(() => this.submitting.set(false)))
       .subscribe({
-        next: () => void this.router.navigateByUrl(this.safeReturnUrl()),
+        next: () => {
+          if (this.session.emailOtpChallenge()) {
+            this.showOtpStep();
+          } else {
+            void this.router.navigateByUrl(this.safeReturnUrl());
+          }
+        },
         error: (error: unknown) =>
           this.submitError.set(
             this.apiErrors.toUiError(error, 'No se pudo verificar el correo.'),
@@ -150,6 +153,7 @@ export class LoginPage {
   }
 
   resendEmailOtp(): void {
+    if (this.submitting()) return;
     this.submitError.set(null);
     this.submitting.set(true);
     this.session
@@ -176,6 +180,14 @@ export class LoginPage {
     this.awaitingEmailVerification.set(false);
     this.verificationMessage.set(null);
     this.otpForm.reset({ code: '' });
+  }
+
+  private showOtpStep(): void {
+    this.awaitingEmailVerification.set(true);
+    this.form.controls.password.setValue('');
+    this.otpForm.controls.code.reset('');
+    this.verificationMessage.set('Para continuar, ingresa el código de seis dígitos que enviamos a tu correo.');
+    requestAnimationFrame(() => this.host.nativeElement.querySelector<HTMLInputElement>('#otp-code')?.focus());
   }
 
   togglePasswordVisibility(): void {
