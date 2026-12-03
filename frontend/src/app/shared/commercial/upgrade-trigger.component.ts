@@ -11,5 +11,3 @@ import { TopbarIconComponent } from '../../layout/topbar/topbar-icon.component';
 export class UpgradeTriggerComponent {
   readonly selected = output<void>();
 }
-
-\n

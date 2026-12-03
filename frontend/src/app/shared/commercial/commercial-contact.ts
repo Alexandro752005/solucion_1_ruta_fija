@@ -29,5 +29,3 @@ export const SUPPORT_WHATSAPP_MESSAGE = 'Hola, necesito soporte técnico para Ru
 export function whatsappHref(message: string): string {
   return `${COMMERCIAL_WHATSAPP_BASE}?text=${encodeURIComponent(message)}`;
 }
-
-\n
