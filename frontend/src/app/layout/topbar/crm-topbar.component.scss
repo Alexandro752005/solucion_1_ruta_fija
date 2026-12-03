@@ -122,4 +122,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid #1d4ed8; outline-offs
   .avatar { width: 36px; height: 36px; font-size: .85rem; }
 }
 
+@media (max-width: 480px) {
+  .account-actions { gap: 4px; }
+  .compact-trigger span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .compact-trigger { width: 44px; padding-inline: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }

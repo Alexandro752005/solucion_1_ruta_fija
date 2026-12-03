@@ -1,0 +1,19 @@
+@if (open()) {
+  <rf-modal [open]="open()" title="Planes comerciales" size="large" (closed)="closed.emit()">
+    <p class="plans-intro">Elige el plan que deseas consultar. La contratación y activación se coordinan mediante WhatsApp.</p>
+    <div class="plan-grid" aria-label="Planes comerciales RutaFija">
+      @for (plan of plans; track plan.id) {
+        <article class="plan-card" [class.plan-card--featured]="plan.id === 'profesional'">
+          <h3>{{ plan.name }}</h3>
+          <p class="plan-price"><span class="currency">S/</span> {{ plan.monthlyPrice }} <span class="period">/ mes</span></p>
+          <ul>
+            <li>Hasta {{ plan.vehicles }} vehículos</li>
+            <li>Hasta {{ plan.drivers }} conductores</li>
+          </ul>
+          <a class="plan-action" [href]="whatsappUrl(plan.whatsappMessage)" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" [attr.aria-label]="'Solicitar información del plan ' + plan.name">Solicitar plan</a>
+        </article>
+      }
+    </div>
+    <p class="plans-note">Las capacidades indicadas son comerciales y no representan límites operativos habilitados actualmente.</p>
+  </rf-modal>
+}

@@ -14,6 +14,9 @@
     </nav>
 
     <div class="account-actions">
+      @if (model().roles.includes('ADMIN')) {
+      <rf-upgrade-trigger (selected)="openPlans()" />
+      }
       @if (model().inbox; as inbox) {
       <a class="icon-control inbox-control" data-inbox [routerLink]="inbox.route" routerLinkActive="is-current" ariaCurrentWhenActive="page" aria-label="Bandeja de notificaciones" title="Bandeja de notificaciones" (click)="close()"><rf-topbar-icon name="bell" /></a>
       <span class="account-divider" aria-hidden="true"></span>
@@ -24,6 +27,8 @@
       <button id="topbar-compact-trigger" class="compact-trigger icon-control" type="button" [attr.aria-expanded]="panel() === 'compact'" aria-controls="topbar-compact-panel" (click)="togglePanel('compact', $event)"><rf-topbar-icon name="menu" /><span>Menú</span></button>
     </div>
   </div>
+
+  <rf-upgrade-plans [open]="plansOpen()" (closed)="closePlans()" />
 
   @if (panel() === 'modules' || panel() === 'compact') {
     <nav class="surface modules-surface" [class.compact-surface]="panel() === 'compact'" [id]="panel() === 'compact' ? 'topbar-compact-panel' : 'topbar-modules-panel'" [attr.data-panel]="panel()" [style.--panel-left.px]="panelLeft()" [attr.aria-label]="model().identity.modulesLabel">

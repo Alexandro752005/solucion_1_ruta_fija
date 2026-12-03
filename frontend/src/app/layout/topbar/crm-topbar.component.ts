@@ -4,13 +4,15 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { filter } from 'rxjs';
 import { TopbarIconComponent } from './topbar-icon.component';
 import { TopbarGroup, TopbarModel } from './topbar.model';
+import { UpgradePlansComponent } from '../../shared/commercial/upgrade-plans.component';
+import { UpgradeTriggerComponent } from '../../shared/commercial/upgrade-trigger.component';
 
 type Panel = 'modules' | 'actions' | 'account' | 'compact';
 
 /** A disclosure navigation. Authorization, logout and data loading belong to the shell/pages. */
 @Component({
   selector: 'rf-crm-topbar',
-  imports: [RouterLink, RouterLinkActive, TopbarIconComponent],
+  imports: [RouterLink, RouterLinkActive, TopbarIconComponent, UpgradePlansComponent, UpgradeTriggerComponent],
   templateUrl: './crm-topbar.component.html',
   styleUrl: './crm-topbar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,6 +29,8 @@ export class CrmTopbarComponent implements OnChanges {
   readonly accountReference = input('');
   readonly loggingOut = input(false);
   readonly logoutRequested = output<void>();
+  readonly plansOpen = signal(false);
+  private plansOpener: HTMLElement | null = null;
 
   readonly panel = signal<Panel | null>(null);
   readonly expandedGroup = signal<string | null>(null);
@@ -94,6 +98,19 @@ export class CrmTopbarComponent implements OnChanges {
     if (this.loggingOut()) return;
     this.close();
     this.logoutRequested.emit();
+  }
+
+  openPlans(): void {
+    this.plansOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.close();
+    this.plansOpen.set(true);
+  }
+
+  closePlans(): void {
+    this.plansOpen.set(false);
+    const opener = this.plansOpener;
+    this.plansOpener = null;
+    queueMicrotask(() => { if (opener?.isConnected) opener.focus(); });
   }
 
   @HostListener('keydown', ['$event'])

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CrmTopbarComponent } from './crm-topbar.component';
-import { ADMIN_TOPBAR_MODEL, SUPER_ADMIN_TOPBAR_MODEL, TopbarModel } from './topbar.model';
+import { ADMIN_TOPBAR_MODEL, selectTopbarModel, SUPER_ADMIN_TOPBAR_MODEL, TopbarModel } from './topbar.model';
 
 @Component({ selector: 'rf-topbar-destination-fixture', template: '<p>Destino sintético</p>' })
 class DestinationFixture {}
@@ -68,6 +68,11 @@ describe('CrmTopbarComponent', () => {
     }
   });
 
+  it('does not select an administrative topbar for CONDUCTOR or anonymous sessions', () => {
+    expect(selectTopbarModel('CONDUCTOR')).toBeNull();
+    expect(selectTopbarModel(null)).toBeNull();
+  });
+
   it('renders SUPER_ADMIN with only its identity and no tenant controls or residual divider', () => {
     const { root, button } = setup(SUPER_ADMIN_TOPBAR_MODEL);
     expect(root.querySelector('.avatar')?.textContent).toBe('SA');
@@ -78,8 +83,56 @@ describe('CrmTopbarComponent', () => {
     expect(root.querySelector('[data-inbox]')).toBeNull();
     expect(root.querySelector('.account-divider')).toBeNull();
     expect(root.querySelector('#topbar-actions-trigger')).toBeNull();
+    expect(root.querySelector('#topbar-upgrade-trigger')).toBeNull();
     expect(root.querySelector('[data-item="live-monitoring"]')).toBeNull();
     expect(root.textContent).not.toContain('Administrador Ruta Fija');
+  });
+
+  it('shows commercial plans only to ADMIN and opens exactly three safe WhatsApp options', async () => {
+    const admin = setup();
+    const trigger = admin.root.querySelector<HTMLButtonElement>('#topbar-upgrade-trigger');
+    expect(trigger?.textContent).toContain('Mejorar');
+    expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(admin.root.querySelector('[role="dialog"]')).toBeNull();
+    expect(admin.root.querySelector('.brand')).not.toBeNull();
+    expect(admin.root.querySelector('#topbar-modules-trigger')).not.toBeNull();
+    expect(admin.root.querySelector('#topbar-account-trigger')).not.toBeNull();
+    expect(admin.root.querySelector('[data-inbox]')).not.toBeNull();
+
+    trigger!.focus();
+    expect(document.activeElement).toBe(trigger);
+    trigger!.click(); admin.fixture.detectChanges();
+    const dialog = admin.root.querySelector('[role="dialog"]')!;
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(admin.root.querySelectorAll('.plan-card')).toHaveLength(3);
+    expect(admin.root.querySelectorAll('.plan-price .period')).toHaveLength(3);
+    expect(Array.from(admin.root.querySelectorAll('.plan-price .period')).every(node => node.textContent?.trim() === '/ mes')).toBe(true);
+    expect(Array.from(admin.root.querySelectorAll('.plan-card h3')).map(node => node.textContent?.trim()))
+      .toEqual(['Básico', 'Profesional', 'Empresarial']);
+    for (const text of ['S/ 49', 'S/ 99', 'S/ 199', '10 vehículos', '20 conductores', '30 vehículos', '60 conductores', '100 vehículos', '200 conductores']) {
+      expect(admin.root.textContent).toContain(text);
+    }
+    const links = Array.from(admin.root.querySelectorAll<HTMLAnchorElement>('.plan-action'));
+    expect(links).toHaveLength(3);
+    for (const link of links) {
+      expect(link.textContent?.trim()).toBe('Solicitar plan');
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toContain('noopener');
+      expect(link.rel).toContain('noreferrer');
+      expect(link.getAttribute('referrerpolicy')).toBe('no-referrer');
+      expect(new URL(link.href).hostname).toBe('wa.me');
+      expect(link.href).not.toMatch(/token|jwt|password|account|organization|email/i);
+    }
+    expect(document.activeElement).toBe(admin.root.querySelector('.rf-modal__close'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); admin.fixture.detectChanges();
+    expect(admin.root.querySelector('[role="dialog"]')).toBeNull();
+    await new Promise<void>(resolve => queueMicrotask(resolve));
+    expect(document.activeElement).toBe(trigger);
+    admin.fixture.destroy();
+
+    const superAdmin = setup(SUPER_ADMIN_TOPBAR_MODEL);
+    expect(superAdmin.root.querySelector('#topbar-upgrade-trigger')).toBeNull();
+    superAdmin.fixture.destroy();
   });
 
   it('offers exactly the two platform categories and three existing grouped destinations', () => {
