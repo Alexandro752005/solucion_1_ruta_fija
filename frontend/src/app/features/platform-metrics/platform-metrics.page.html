@@ -1,0 +1,48 @@
+<article class="metrics" aria-labelledby="metrics-title">
+  <header class="metrics-header">
+    <div>
+      <h1 id="metrics-title">Métricas de la plataforma</h1>
+      <p>Datos técnicos compartidos de la plataforma</p>
+    </div>
+    <button type="button" [disabled]="loading() || !canRefresh()" (click)="refresh()">Actualizar</button>
+  </header>
+
+  <div class="feedback" role="status">
+    @if (loading()) {
+      <p>{{ snapshot() ? 'Actualizando métricas…' : 'Cargando métricas…' }}</p>
+    } @else if (failure() === 'access') {
+      <p class="warning">El acceso a métricas ya no está disponible para esta sesión.</p>
+    } @else if (failure() === 'temporary') {
+      <p class="warning">
+        {{ snapshot() ? 'No se pudo actualizar. Se muestran los últimos datos disponibles.' : 'No se pudieron cargar las métricas.' }}
+      </p>
+    }
+    @if (snapshot(); as current) {
+      <p>Última lectura <time [attr.datetime]="current.observedAt">{{ observedAt() }}</time></p>
+    }
+  </div>
+  @if (snapshot() && failure() === 'temporary') {
+    <p class="age">Antigüedad de la lectura anterior: {{ ageSeconds() }} s</p>
+  }
+
+  @if (snapshot(); as current) {
+    @for (section of sections; track section.name; let i = $index) {
+      <section [attr.aria-labelledby]="'metrics-section-' + i">
+        <h2 [id]="'metrics-section-' + i">{{ section.name }}</h2>
+        <dl class="readings">
+          @for (metric of section.metrics; track metric.key) {
+            <div class="reading">
+              <dt>{{ metric.name }}</dt>
+              <dd [class.unavailable]="current[metric.key]?.status !== 'AVAILABLE'">{{ display(current[metric.key]) }}</dd>
+              @if (metric.key === 'heapUsedMiB') {
+                @if (heap(); as memory) {
+                  <dd><progress aria-label="Proporción de memoria heap usada" [value]="memory.used" [max]="memory.max"></progress></dd>
+                }
+              }
+            </div>
+          }
+        </dl>
+      </section>
+    }
+  }
+</article>

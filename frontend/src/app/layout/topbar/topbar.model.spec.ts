@@ -7,7 +7,7 @@ describe('contrato de navegación ADMIN', () => {
     const destinations = [model.dashboard, ...model.groups.flatMap(g => g.items), model.inbox, ...model.accountLinks];
     const existing = destinations.filter((i): i is TopbarItem => i !== null && i.availability === 'available');
     expect(existing.map(i => i.route).sort()).toEqual([
-      '/dashboard', '/users', '/invitations', '/onboarding-requests', '/organization', '/groups', '/drivers', '/vehicles', '/assignments', '/routes', '/incidents', '/announcements', '/notices', '/reports', '/audit', '/admin-terms', '/live-map',
+      '/dashboard', '/users', '/invitations', '/onboarding-requests', '/organization', '/groups', '/drivers', '/vehicles', '/assignments', '/routes', '/incidents', '/announcements', '/notices', '/reports', '/audit', '/admin-terms', '/live-map', '/platform-metrics',
     ].sort());
     const children = routes.find(r => r.path === '' && r.children)?.children ?? [];
     for (const item of existing) expect(children.find(r => `/${r.path}` === item.route)?.data?.['roles']).toContain('ADMIN');

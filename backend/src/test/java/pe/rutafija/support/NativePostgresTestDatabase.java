@@ -196,6 +196,10 @@ final class NativePostgresTestDatabase {
     private void rebuildExclusiveDisposableSchema() {
         if (isolatedAuditTarget == null)
             throw new IllegalStateException("SCHEMA_REBUILD_REQUIRES_EXACT_EXCLUSIVE_AUDIT_IDENTITY");
+        String targetVersion = System.getenv().getOrDefault("RF_AUDIT_NATIVE_SCHEMA_TARGET", "51");
+        if (!List.of("51", "52").contains(targetVersion)) {
+            throw new IllegalStateException("INVALID_EXCLUSIVE_DISPOSABLE_SCHEMA_TARGET");
+        }
         // V51 deliberately rejects blanket TRUNCATE. A disposable test database
         // can instead begin a fresh schema lifecycle. Never disable a history
         // trigger or apply this reset to the historical shared 5432 branch.
@@ -218,7 +222,7 @@ final class NativePostgresTestDatabase {
                     var flyway=org.flywaydb.core.Flyway.configure()
                             .dataSource(migratorUrl,migratorUsername,migratorPassword)
                             .locations("classpath:db/migration","classpath:db/test-migration")
-                            .target("51").group(true).cleanDisabled(true).load();
+                            .target(targetVersion).group(true).cleanDisabled(true).load();
                     flyway.migrate();
                     if(!flyway.validateWithResult().validationSuccessful)
                         throw new IllegalStateException("EXCLUSIVE_REBUILT_SCHEMA_VALIDATION_REQUIRED");

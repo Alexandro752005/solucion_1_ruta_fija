@@ -92,6 +92,10 @@ public class SecurityConfig {
                                 "/api/v1/admin-activation/otp/verify",
                                 "/api/v1/admin-activation/terms",
                                 "/api/v1/admin-activation/complete").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/password-recovery/request",
+                                "/api/v1/auth/password-recovery/verify",
+                                "/api/v1/auth/password-recovery/reset").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/admin-activation/terms",
                                 "/api/v1/admin-activation/status").permitAll()

@@ -23,8 +23,10 @@ class IsolatedAuditDatabasePreflightTest {
         var database = NativePostgresTestDatabase.load(); // Live identity before Flyway, no private fallback.
         String schemaOnlyMode=System.getenv("RF_AUDIT_PREFLIGHT_SCHEMA_ONLY");
         boolean schemaOnly=schemaOnlyMode!=null;
+        String schemaVersion = "OWNED_EMPTY_SCHEMA_V52".equals(schemaOnlyMode) ? "52" : "51";
         if(schemaOnly) {
-            if(!"OWNED_EMPTY_SCHEMA_V51".equals(schemaOnlyMode)
+            if(!("OWNED_EMPTY_SCHEMA_V" + schemaVersion).equals(schemaOnlyMode)
+                    ||!schemaVersion.equals(System.getenv().getOrDefault("RF_AUDIT_NATIVE_SCHEMA_TARGET", "51"))
                     ||!"REBUILD_OWNED_DISPOSABLE_SCHEMA_55441".equals(System.getenv("RF_AUDIT_NATIVE_SCHEMA_RESET")))
                 throw new IllegalStateException("EXPLICIT_OWNED_EMPTY_SCHEMA_REQUIRED");
             database.cleanBusinessData();
@@ -39,12 +41,12 @@ class IsolatedAuditDatabasePreflightTest {
         }
         var flyway = Flyway.configure().dataSource(url, user, password)
                 .locations("classpath:db/migration", "classpath:db/test-migration")
-                .target("51").cleanDisabled(true).connectRetries(0).load();
+                .target(schemaVersion).cleanDisabled(true).connectRetries(0).load();
         flyway.migrate();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("51");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo(schemaVersion);
         if(schemaOnly) {
-            System.out.println("AUDIT_SCHEMA_ONLY=PASS_V51_NO_BUSINESS_FIXTURES");
+            System.out.println("AUDIT_SCHEMA_ONLY=PASS_V" + schemaVersion + "_NO_BUSINESS_FIXTURES");
             return;
         }
         try (var connection = DriverManager.getConnection(url, user, password)) {

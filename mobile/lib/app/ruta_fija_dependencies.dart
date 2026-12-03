@@ -12,6 +12,7 @@ import '../features/auth/data/mobile_auth_repository.dart';
 import '../features/auth/data/mobile_applicant_access_repository.dart';
 import '../features/auth/data/mobile_conductor_recovery_repository.dart';
 import '../features/auth/data/mobile_conductor_onboarding_repository.dart';
+import '../features/auth/data/mobile_password_recovery_repository.dart';
 import '../features/incidents/data/mobile_incident_repository.dart';
 import '../features/location/data/geolocator_device_location_gateway.dart';
 import '../features/location/domain/mobile_foreground_location.dart';
@@ -40,6 +41,7 @@ final class RutaFijaDependencies {
     required this.announcementGateway,
     required this.deviceLocationGateway,
     required this.httpClient,
+    this.passwordRecoveryGateway,
     this.serviceLocation,
     this.noticeGateway,
     this.preferences,
@@ -97,6 +99,7 @@ final class RutaFijaDependencies {
     return RutaFijaDependencies(
       sessionController: sessionController,
       conductorRecoveryGateway: MobileConductorRecoveryRepository(publicApi),
+      passwordRecoveryGateway: MobilePasswordRecoveryRepository(publicApi),
       conductorOnboardingGateway: MobileConductorOnboardingRepository(
         publicApi,
       ),
@@ -120,6 +123,7 @@ final class RutaFijaDependencies {
 
   final MobileSessionController sessionController;
   final MobileConductorRecoveryGateway conductorRecoveryGateway;
+  final MobilePasswordRecoveryGateway? passwordRecoveryGateway;
   final MobileConductorOnboardingGateway conductorOnboardingGateway;
   final MobileApplicantAccessGateway applicantAccessGateway;
   final MobileDriverGateway driverGateway;

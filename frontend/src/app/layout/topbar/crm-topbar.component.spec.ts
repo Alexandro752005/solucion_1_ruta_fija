@@ -112,6 +112,16 @@ describe('CrmTopbarComponent', () => {
     expect(account.querySelector('[data-logout]')?.classList.contains('logout-control--standalone')).toBe(true);
   });
 
+  it('muestra Métricas únicamente en el menú de cuenta ADMIN después de Términos', () => {
+    const { fixture, root, button } = setup(ADMIN_TOPBAR_MODEL);
+    expect(root.querySelector('a[href="/platform-metrics"]')).toBeNull();
+    button('topbar-account-trigger').click(); fixture.detectChanges();
+    const account = root.querySelector('#topbar-account-panel')!;
+    expect(Array.from(account.querySelectorAll('a')).map(link => link.getAttribute('href')))
+      .toEqual(['/organization', '/admin-terms', '/platform-metrics']);
+    expect(account.querySelector('a[href="/platform-metrics"]')?.textContent?.trim()).toBe('Métricas de la plataforma');
+  });
+
   it('omits the quick actions section and links in the compact SUPER_ADMIN surface', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     const { fixture, root, button } = setup(SUPER_ADMIN_TOPBAR_MODEL);

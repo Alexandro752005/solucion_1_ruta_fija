@@ -18,6 +18,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @EntityGraph(attributePaths = "organization")
     Optional<AppUser> findByEmailIgnoreCase(String email);
 
+    @Query("select user.id from AppUser user where lower(user.email) = :normalizedEmail")
+    Optional<UUID> findIdByNormalizedEmail(@Param("normalizedEmail") String normalizedEmail);
+
     @EntityGraph(attributePaths = "organization")
     Optional<AppUser> findOneById(UUID id);
 

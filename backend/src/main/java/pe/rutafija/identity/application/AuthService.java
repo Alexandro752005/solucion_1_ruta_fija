@@ -170,9 +170,12 @@ public class AuthService {
 
     private AppUser authenticate(LoginRequest request, String failureAction) {
         String normalizedEmail = request.email().strip().toLowerCase(Locale.ROOT);
-        AppUser user = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
-
-        if (user == null) {
+        // Use the same account lock as credential recovery before checking the password
+        // and issuing a session. The scalar lookup avoids loading a stale entity first.
+        AppUser user = userRepository.findIdByNormalizedEmail(normalizedEmail)
+                .flatMap(userRepository::findByIdForUpdate)
+                .orElse(null);
+        if (user == null || !user.getEmail().toLowerCase(Locale.ROOT).equals(normalizedEmail)) {
             passwordEncoder.matches(request.password(), dummyPasswordHash);
             auditService.record(null, failureAction, Map.of("reason", "INVALID_CREDENTIALS"));
             throw invalidCredentials();
@@ -198,6 +201,9 @@ public class AuthService {
             throw invalidRefreshToken();
         }
 
+        AppUser user = refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+                .flatMap(userRepository::findByIdForUpdate)
+                .orElseThrow(this::invalidRefreshToken);
         RefreshToken current = refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
                 .orElseThrow(this::invalidRefreshToken);
         Instant now = Instant.now(clock);
@@ -214,7 +220,6 @@ public class AuthService {
             throw invalidRefreshToken();
         }
 
-        AppUser user = current.getUser();
         boolean organizationIsActive = user.getOrganization() == null || user.getOrganization().isActive();
         if (!user.isActive() || !organizationIsActive || !user.isEmailVerified()
                 || (channel == RefreshChannel.WEB && user.getRole() == UserRole.CONDUCTOR)) {
@@ -258,7 +263,9 @@ public class AuthService {
         } catch (IllegalArgumentException exception) {
             return;
         }
-        refreshTokenRepository.findByTokenHashForUpdate(tokenHash)
+        refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+                .flatMap(userRepository::findByIdForUpdate)
+                .flatMap(user -> refreshTokenRepository.findByTokenHashForUpdate(tokenHash))
                 .ifPresent(token -> {
                     int revokedTokens = refreshTokenRepository.revokeFamily(
                             token.getFamilyId(),

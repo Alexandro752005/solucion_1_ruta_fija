@@ -149,6 +149,8 @@ class _RutaFijaAppState extends State<RutaFijaApp> with WidgetsBindingObserver {
             MobileSessionStatus.restoring => const _SessionRestorePage(),
             MobileSessionStatus.unauthenticated => MobileLoginPage(
               sessionController: session,
+              passwordRecoveryGateway:
+                  widget.dependencies.passwordRecoveryGateway,
               conductorRecoveryGateway:
                   widget.dependencies.conductorRecoveryGateway,
               conductorOnboardingGateway:

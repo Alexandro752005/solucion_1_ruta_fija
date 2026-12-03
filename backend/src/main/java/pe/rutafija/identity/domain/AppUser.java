@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 import pe.rutafija.organization.domain.Organization;
 
@@ -19,6 +20,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 public class AppUser {
 
@@ -118,6 +120,18 @@ public class AppUser {
 
     public void verifyEmail(Instant verifiedAt) {
         this.emailVerifiedAt = Objects.requireNonNull(verifiedAt);
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public void resetPasswordWithVerifiedEmail(String newPasswordHash) {
+        if (!active || !isEmailVerified()) {
+            throw new IllegalStateException("The account must be active and have a verified email");
+        }
+        this.passwordHash = Objects.requireNonNull(newPasswordHash);
+        this.sessionVersion = Math.addExact(this.sessionVersion, 1);
     }
 
     public void completeSuperAdminRecovery(String newEmail, String newPasswordHash, Instant recoveredAt) {

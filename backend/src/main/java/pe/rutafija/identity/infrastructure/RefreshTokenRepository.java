@@ -12,6 +12,9 @@ import java.util.UUID;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
 
+    @Query("select token.user.id from RefreshToken token where token.tokenHash = :tokenHash")
+    Optional<UUID> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
+
     /**
      * A native lock is intentional: the previous entity graph forced Hibernate
      * into follow-on locking, allowing two concurrent rotations to observe the

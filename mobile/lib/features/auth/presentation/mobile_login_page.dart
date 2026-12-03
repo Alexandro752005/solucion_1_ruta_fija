@@ -7,7 +7,10 @@ import '../data/mobile_conductor_onboarding_repository.dart';
 import '../data/mobile_applicant_access_repository.dart';
 import '../data/mobile_conductor_recovery_repository.dart';
 import 'mobile_conductor_onboarding_page.dart';
+import '../data/mobile_password_recovery_repository.dart';
 import 'mobile_applicant_requests_page.dart';
+import 'mobile_access_message_card.dart';
+import 'mobile_password_recovery_page.dart';
 
 class MobileLoginPage extends StatefulWidget {
   const MobileLoginPage({
@@ -15,6 +18,7 @@ class MobileLoginPage extends StatefulWidget {
     required this.conductorRecoveryGateway,
     required this.conductorOnboardingGateway,
     required this.applicantAccessGateway,
+    this.passwordRecoveryGateway,
     super.key,
   });
 
@@ -22,6 +26,7 @@ class MobileLoginPage extends StatefulWidget {
   final MobileConductorRecoveryGateway conductorRecoveryGateway;
   final MobileConductorOnboardingGateway conductorOnboardingGateway;
   final MobileApplicantAccessGateway applicantAccessGateway;
+  final MobilePasswordRecoveryGateway? passwordRecoveryGateway;
 
   @override
   State<MobileLoginPage> createState() => _MobileLoginPageState();
@@ -163,6 +168,27 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
     });
   }
 
+  Future<void> _openPasswordRecovery(
+    MobilePasswordRecoveryGateway gateway,
+  ) async {
+    final email = _emailController.text;
+    _emailController.clear();
+    _passwordController.clear();
+    _codeController.clear();
+    setState(() {
+      _error = null;
+      _recoveryNotice = null;
+    });
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MobilePasswordRecoveryPage(
+          gateway: gateway,
+          initialEmail: email,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openOnboarding() async {
     _emailController.clear();
     _passwordController.clear();
@@ -239,6 +265,7 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
     final verificationPending =
         state.status == MobileSessionStatus.emailVerificationRequired;
     final passwordResetPending = _passwordResetToken != null;
+    final passwordRecoveryGateway = widget.passwordRecoveryGateway;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Ruta Fija Conductor')),
@@ -303,15 +330,15 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
                       ],
                       if (notice != null) ...[
                         const SizedBox(height: 20),
-                        _MessageCard(message: notice),
+                        MobileAccessMessageCard(message: notice),
                       ],
                       if (_recoveryNotice != null) ...[
                         const SizedBox(height: 20),
-                        _MessageCard(message: _recoveryNotice!),
+                        MobileAccessMessageCard(message: _recoveryNotice!),
                       ],
                       if (_error != null) ...[
                         const SizedBox(height: 20),
-                        _MessageCard(message: _error!, isError: true),
+                        MobileAccessMessageCard(message: _error!, isError: true),
                       ],
                       const SizedBox(height: 24),
                       if (verificationPending) ...[
@@ -506,6 +533,15 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
                       ],
                       if (!verificationPending && !_recoveryMode) ...[
                         const SizedBox(height: 8),
+                        if (passwordRecoveryGateway != null)
+                          TextButton(
+                            key: const Key('mobile-password-recovery-open'),
+                            onPressed: _submitting
+                                ? null
+                                : () =>
+                                      _openPasswordRecovery(passwordRecoveryGateway),
+                            child: const Text('¿Olvidaste tu contraseña?'),
+                          ),
                         TextButton(
                           key: const Key('mobile-recovery-open'),
                           onPressed: _submitting ? null : _beginRecovery,
@@ -544,51 +580,6 @@ class _MobileLoginPageState extends State<MobileLoginPage> {
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageCard extends StatelessWidget {
-  const _MessageCard({required this.message, this.isError = false});
-
-  final String message;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final background = isError
-        ? scheme.errorContainer
-        : scheme.secondaryContainer;
-    final foreground = isError
-        ? scheme.onErrorContainer
-        : scheme.onSecondaryContainer;
-    final kind = isError ? 'Error de acceso' : 'Aviso de acceso';
-    return Semantics(
-      container: true,
-      label: '$kind: $message',
-      liveRegion: true,
-      child: ExcludeSemantics(
-        child: Card(
-          color: background,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  isError ? Icons.error_outline : Icons.info_outline,
-                  color: foreground,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(message, style: TextStyle(color: foreground)),
-                ),
-              ],
             ),
           ),
         ),

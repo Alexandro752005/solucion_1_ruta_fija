@@ -16,6 +16,15 @@ function childRoute(path: string): Route {
 }
 
 describe('rutas del CRM por rol', () => {
+  it('carga las métricas por separado bajo la sesión, los términos y el rol ADMIN', () => {
+    const shell = routes.find((route) => route.path === '' && route.children !== undefined);
+    const metrics = childRoute('platform-metrics');
+    expect(shell?.canActivate).toContain(authGuard);
+    expect(shell?.canActivateChild).toContain(adminTermsGuard);
+    expect(metrics.data?.['roles']).toEqual(['ADMIN']);
+    expect(metrics.canActivate).toEqual([roleGuard]);
+    expect(metrics.loadComponent).toBeDefined();
+  });
   it('restringe el nuevo mapa a ADMIN y revalida sesión', () => {
     expect(childRoute('live-map').data?.['roles']).toEqual(['ADMIN']);
     expect(childRoute('live-map').canActivate).toEqual([authGuard, roleGuard]);

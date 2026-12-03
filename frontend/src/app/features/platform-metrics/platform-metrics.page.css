@@ -1,0 +1,77 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.metrics {
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  color: #111827;
+}
+
+.metrics-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  padding-block-end: 1rem;
+  border-block-end: 1px solid #dce4ef;
+}
+
+h1, h2, p, dl, dd { margin: 0; }
+h1 { font-size: clamp(1.35rem, 2.2vw, 1.75rem); }
+h2 { font-size: 1rem; margin-block-end: .55rem; }
+p, dt, .reading .unavailable { color: #475569; }
+.metrics-header p { margin-block-start: .3rem; }
+section { margin-block: 1rem; }
+
+button {
+  min-block-size: 2.75rem;
+  padding: .5rem 1rem;
+  border: 1px solid #b8c8e6;
+  border-radius: .6rem;
+  background: #eef4ff;
+  color: #1e40af;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #e0ebff; }
+button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .65; }
+.feedback { display: grid; gap: .35rem; margin-block: .85rem; font-size: .875rem; }
+.warning { padding: .65rem .75rem; border: 1px solid #edd8b4; border-radius: .6rem; color: #854d0e; background: #fff9ef; }
+.age { font-size: .875rem; margin-block: .5rem; }
+
+.readings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .65rem;
+}
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  gap: .28rem;
+  min-inline-size: 0;
+  padding: .8rem .9rem;
+  background: #fff;
+  border: 1px solid #dce4ef;
+  border-radius: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.reading dt { font-size: .875rem; }
+.reading dd { font-size: 1.2rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.reading .unavailable { font-size: 1rem; font-weight: 550; }
+progress { display: block; inline-size: min(100%, 16rem); block-size: .6rem; accent-color: #1d4ed8; }
+
+@media (max-width: 800px) {
+  .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 480px) {
+  .readings { grid-template-columns: minmax(0, 1fr); }
+}

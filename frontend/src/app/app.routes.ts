@@ -47,6 +47,16 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'platform-metrics',
+        title: 'Métricas de la plataforma | Ruta Fija',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
+        loadComponent: () =>
+          import('./features/platform-metrics/platform-metrics.page').then(
+            (module) => module.PlatformMetricsPage,
+          ),
+      },
+      {
         path: 'dashboard',
         title: 'Inicio | Ruta Fija',
         canActivate: [roleGuard],

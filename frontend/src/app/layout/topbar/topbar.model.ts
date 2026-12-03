@@ -1,7 +1,7 @@
 import { Params } from '@angular/router';
 import { UserRole } from '../../core/auth/auth.models';
 
-export type TopbarIcon = 'home' | 'grid' | 'bolt' | 'bell' | 'chevron' | 'users' | 'vehicle' | 'map' | 'shield' | 'message' | 'alert' | 'calendar' | 'organization' | 'terms' | 'logout' | 'menu';
+export type TopbarIcon = 'home' | 'grid' | 'bolt' | 'bell' | 'chevron' | 'users' | 'vehicle' | 'map' | 'shield' | 'message' | 'alert' | 'calendar' | 'organization' | 'terms' | 'metrics' | 'logout' | 'menu';
 
 export interface TopbarItem {
   readonly id: string;
@@ -73,7 +73,11 @@ export const ADMIN_TOPBAR_MODEL: TopbarModel = {
     { ...liveMap, id: 'live-monitoring', label: 'Monitoreo en vivo' },
   ],
   inbox: available('inbox', 'Bandeja', '/notices', 'bell'),
-  accountLinks: [available('organization', 'Organización', '/organization', 'organization'), available('admin-terms', 'Términos ADMIN', '/admin-terms', 'terms')],
+  accountLinks: [
+    available('organization', 'Organización', '/organization', 'organization'),
+    available('admin-terms', 'Términos ADMIN', '/admin-terms', 'terms'),
+    available('platform-metrics', 'Métricas de la plataforma', '/platform-metrics', 'metrics'),
+  ],
 };
 
 export const SUPER_ADMIN_TOPBAR_MODEL: TopbarModel = {

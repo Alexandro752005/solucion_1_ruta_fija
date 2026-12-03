@@ -203,6 +203,7 @@ final class MobileApiClient {
     Map<String, Object?> body, {
     bool authenticated = true,
     Map<String, String>? headers,
+    bool requireNoContentStatus = false,
   }) async {
     final response = await _execute(
       method: 'POST',
@@ -212,6 +213,11 @@ final class MobileApiClient {
       headers: headers,
     );
     await _throwIfUnsuccessful(response, authenticated: authenticated);
+    if (requireNoContentStatus && response.statusCode != 204) {
+      throw const MobileNetworkException(
+        'Ruta Fija devolvió una respuesta no válida.',
+      );
+    }
   }
 
   Future<http.Response> _execute({

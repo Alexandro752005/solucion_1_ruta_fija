@@ -19,11 +19,20 @@ public class OtpCodeHasher {
     }
 
     public String hash(String code) {
+        return hash(CONTEXT, code.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    String passwordRecoveryHash(String scope, String value) {
+        byte[] context = ("ruta-fija/password-recovery/v1:" + scope + ":").getBytes(StandardCharsets.UTF_8);
+        return hash(context, value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String hash(byte[] context, byte[] value) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(secretKey);
-            mac.update(CONTEXT);
-            return HexFormat.of().formatHex(mac.doFinal(code.getBytes(StandardCharsets.US_ASCII)));
+            mac.update(context);
+            return HexFormat.of().formatHex(mac.doFinal(value));
         } catch (Exception exception) {
             throw new IllegalStateException("OTP hashing is unavailable");
         }

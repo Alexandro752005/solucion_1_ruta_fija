@@ -16,6 +16,7 @@ const PATHS: Record<TopbarIcon, string> = {
   calendar: 'M3 5h18v16H3z M7 2v6 M17 2v6 M3 11h18 M7 15h3',
   organization: 'M4 21V7l8-4 8 4v14 M2 21h20 M9 21v-5h6v5 M8 8h1 M15 8h1 M8 12h1 M15 12h1',
   terms: 'M5 2h10l4 4v16H5z M15 2v5h4 M9 11h6 M9 15h6 M9 18h4',
+  metrics: 'M3 4v16h18 M8 16v-4 M13 16V8 M18 16V5',
   logout: 'M9 3H3v18h6 M14 7l5 5-5 5 M8 12h13',
   menu: 'M3 6h18 M3 12h18 M3 18h18',
 };
