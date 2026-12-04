@@ -18,6 +18,27 @@ class OtpEmailConfigurationTest {
             .withBean(Clock.class, Clock::systemUTC);
 
     @Test
+    void bindsDomainAndLegacyRecipientAllowListsIntoTheSharedPolicy() {
+        context.withPropertyValues(
+                "app.otp.email.allowed-domains=gmail.com",
+                "app.otp.email.allowed-recipients=legacy@example.test"
+        ).run(result -> {
+            assertThat(result).hasSingleBean(OtpEmailRecipientPolicy.class);
+            var policy = result.getBean(OtpEmailRecipientPolicy.class);
+            assertThat(policy.allows("any.user@gmail.com")).isTrue();
+            assertThat(policy.allows("legacy@example.test")).isTrue();
+            assertThat(policy.allows("other@example.test")).isFalse();
+        });
+    }
+
+    @Test
+    void rejectsMalformedAllowlistConfigurationAtStartup() {
+        context.withPropertyValues("app.otp.email.allowed-domains=gmail.com,").run(result ->
+                assertThat(result.getStartupFailure()).hasRootCauseMessage(
+                        "Invalid OTP email recipient authorization configuration."));
+    }
+
+    @Test
     void defaultsToExistingSmtpBeanWithoutBrevoCredentials() {
         assertSmtp(context);
     }

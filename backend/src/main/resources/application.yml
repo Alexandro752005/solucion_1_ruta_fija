@@ -81,6 +81,7 @@ app:
     email:
       provider: ${OTP_EMAIL_PROVIDER:smtp}
       allowed-recipients: ${APP_OTP_EMAIL_ALLOWED_RECIPIENTS:}
+      allowed-domains: ${APP_OTP_EMAIL_ALLOWED_DOMAINS:}
       brevo:
         api-key: ${BREVO_API_KEY:}
         sender-email: ${BREVO_SENDER_EMAIL:}

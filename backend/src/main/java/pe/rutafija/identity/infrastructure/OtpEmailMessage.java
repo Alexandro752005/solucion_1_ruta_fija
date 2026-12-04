@@ -6,10 +6,6 @@ import pe.rutafija.shared.exception.ExternalServiceUnavailableException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.Locale;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 final class OtpEmailMessage {
     static final String SUBJECT = "Código de verificación de Ruta Fija";
@@ -18,17 +14,6 @@ final class OtpEmailMessage {
             .withZone(ZoneId.of("America/Lima"));
 
     private OtpEmailMessage() {}
-
-    static Set<String> allowedRecipients(String configuredRecipients) {
-        return Arrays.stream(configuredRecipients.split(","))
-                .map(OtpEmailMessage::normalizeRecipient)
-                .filter(value -> !value.isBlank())
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    static String normalizeRecipient(String recipient) {
-        return recipient == null ? "" : recipient.strip().toLowerCase(Locale.ROOT);
-    }
 
     static String text(String code, Instant expiresAt) {
         return "Tu código de verificación es: " + code

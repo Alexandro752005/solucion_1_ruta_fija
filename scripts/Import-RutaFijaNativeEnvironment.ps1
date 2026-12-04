@@ -45,7 +45,7 @@ $mailKeys = @(
     'SPRING_MAIL_USERNAME',
     'SPRING_MAIL_PASSWORD'
 )
-$mailRoutingKeys = @('APP_OTP_EMAIL_ALLOWED_RECIPIENTS')
+$mailRoutingKeys = @('APP_OTP_EMAIL_ALLOWED_RECIPIENTS', 'APP_OTP_EMAIL_ALLOWED_DOMAINS')
 $allowedKeys = @($f11aKeys + $f12Keys + $f14Keys + $mailKeys + $mailRoutingKeys)
 $settings = [ordered]@{}
 $lineNumber = 0
@@ -104,12 +104,25 @@ if ($settings.Contains('APP_OTP_EMAIL_ALLOWED_RECIPIENTS')) {
         }
         try { $address = [Net.Mail.MailAddress]::new($recipient) }
         catch { throw 'OTP_RECIPIENT_ADDRESS_INVALID' }
-        if ($address.Address -cne $recipient -or $recipient -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+        if ($address.Address -cne $recipient -or $recipient -match '[\x00-\x1F\x7F,;]' -or
+            $recipient -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
             throw 'OTP_RECIPIENT_ADDRESS_INVALID'
         }
     }
     if (@($recipients | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique).Count -ne $recipients.Count) {
         throw 'OTP_RECIPIENTS_MUST_BE_DISTINCT'
+    }
+}
+if ($settings.Contains('APP_OTP_EMAIL_ALLOWED_DOMAINS')) {
+    $domains = @($settings['APP_OTP_EMAIL_ALLOWED_DOMAINS'].Split(','))
+    foreach ($domain in $domains) {
+        if ($domain -cne $domain.Trim() -or $domain -match '[\x00-\x1F\x7F]' -or
+            $domain -notmatch '^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$') {
+            throw 'OTP_ALLOWED_DOMAIN_INVALID'
+        }
+    }
+    if (@($domains | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique).Count -ne $domains.Count) {
+        throw 'OTP_ALLOWED_DOMAINS_MUST_BE_DISTINCT'
     }
 }
 

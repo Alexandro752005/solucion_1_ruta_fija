@@ -2,6 +2,10 @@ package pe.rutafija.identity.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.mail.Message;
+import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,20 +18,19 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import pe.rutafija.identity.application.OtpEmailSender;
 import pe.rutafija.identity.domain.AppUser;
 import pe.rutafija.identity.domain.UserRole;
 import pe.rutafija.identity.infrastructure.AppUserRepository;
 import pe.rutafija.organization.domain.Organization;
 import pe.rutafija.organization.infrastructure.OrganizationRepository;
-import pe.rutafija.shared.exception.ErrorCode;
-import pe.rutafija.shared.exception.ExternalServiceUnavailableException;
 
 import java.sql.DriverManager;
 import java.time.Clock;
@@ -36,18 +39,21 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest(properties = {"debug=false", "spring.flyway.enabled=false", "app.seed.enabled=false",
@@ -66,7 +72,7 @@ class AdaptiveAdminLoginFlowIT {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired FixtureClock clock;
-    @MockitoBean OtpEmailSender mail;
+    @MockitoBean JavaMailSender mailTransport;
     private final Map<String, String> codes = new ConcurrentHashMap<>();
     private final AtomicInteger deliveries = new AtomicInteger();
     private int fixtureAccounts;
@@ -93,8 +99,13 @@ class AdaptiveAdminLoginFlowIT {
         registry.add("app.security.jwt.secret-base64",
                 () -> java.util.Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32)));
         registry.add("app.otp.email.provider", () -> "smtp");
+        registry.add("app.otp.email.allowed-domains", () -> "gmail.com");
+        registry.add("app.otp.email.allowed-recipients", () -> "legacy-o07-recipient@example.test");
         registry.add("spring.mail.host", () -> "127.0.0.1");
         registry.add("spring.mail.port", () -> "1");
+        registry.add("spring.mail.username", () -> "synthetic-sender@rutafija.test");
+        registry.add("spring.mail.password", () -> "synthetic-only-mail-password");
+        registry.add("app.otp.email.allowed-sender", () -> "synthetic-sender@rutafija.test");
     }
 
     @BeforeEach
@@ -112,16 +123,25 @@ class AdaptiveAdminLoginFlowIT {
             }
             query.execute("""
                     DELETE FROM admin_login_adaptive_state WHERE user_id IN (
-                        SELECT id FROM app_user WHERE email IN ('fixture-o05-1@rutafija.test', 'fixture-o05-2@rutafija.test')
+                        SELECT id FROM app_user WHERE email IN ('fixture-o05-1@gmail.com', 'fixture-o05-2@gmail.com')
                     )
                     """);
         }
         clock.offset = Duration.ZERO;
+        codes.clear();
+        deliveries.set(0);
+        when(mailTransport.createMimeMessage())
+                .thenAnswer(call -> new MimeMessage(Session.getInstance(new Properties())));
         doAnswer(call -> {
-            codes.put(call.getArgument(0), call.getArgument(1));
+            MimeMessage message = call.getArgument(0);
+            String recipient = ((InternetAddress) message.getRecipients(Message.RecipientType.TO)[0]).getAddress();
+            Matcher code = Pattern.compile("código de verificación es: (\\d{6})")
+                    .matcher(message.getContent().toString());
+            if (!code.find()) throw new IllegalStateException("SIMULATED_OTP_MESSAGE_FORMAT_INVALID");
+            codes.put(recipient, code.group(1));
             deliveries.incrementAndGet();
             return null;
-        }).when(mail).sendVerificationCode(anyString(), anyString(), any());
+        }).when(mailTransport).send(any(MimeMessage.class));
     }
 
     @Test
@@ -209,8 +229,8 @@ class AdaptiveAdminLoginFlowIT {
         normalLogins(a, 4);
         for (int i = 0; i < 5; i++) assertStatus(login(a, "incorrect"), 401);
         clock.offset = Duration.ofMinutes(6);
-        doThrow(new ExternalServiceUnavailableException(ErrorCode.EMAIL_DELIVERY_FAILED, "fixture failure"))
-                .when(mail).sendVerificationCode(anyString(), anyString(), any());
+        doThrow(new MailAuthenticationException("simulated provider failure"))
+                .when(mailTransport).send(any(MimeMessage.class));
         MvcResult failed = login(a, PASSWORD);
         assertStatus(failed, 503);
         assertThat(failed.getResponse().getCookies()).isEmpty();
@@ -257,7 +277,7 @@ class AdaptiveAdminLoginFlowIT {
 
     @Test
     void superAdminHasNoAdaptiveCounterOrPeriodicChallenge() throws Exception {
-        String email = "fixture-o05-owner@rutafija.test";
+        String email = "fixture-o05-owner@gmail.com";
         AppUser admin = users.findByEmailIgnoreCase(email).orElseGet(() -> {
             AppUser owner = AppUser.superAdmin(email, encoder.encode(PASSWORD), "Synthetic super admin");
             owner.verifyEmail(clock.instant());
@@ -272,7 +292,7 @@ class AdaptiveAdminLoginFlowIT {
     private AppUser account() {
         int number = ++fixtureAccounts;
         if (number > 2) throw new IllegalStateException("Only two dedicated ADMIN fixtures are permitted");
-        String email = "fixture-o05-" + number + "@rutafija.test";
+        String email = "fixture-o05-" + number + "@gmail.com";
         return users.findByEmailIgnoreCase(email).map(user -> {
             user.resetPasswordWithVerifiedEmail(encoder.encode(PASSWORD));
             return users.save(user);

@@ -6,8 +6,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import jakarta.mail.internet.AddressException;
-import jakarta.mail.internet.InternetAddress;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pe.rutafija.identity.application.OtpEmailSender;
@@ -28,7 +26,6 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
@@ -49,17 +46,24 @@ final class BrevoOtpEmailSender implements OtpEmailSender, AutoCloseable {
     private final Duration requestTimeout;
     private final String apiKey;
     private final Address sender;
-    private final Set<String> allowedRecipients;
+    private final OtpEmailRecipientPolicy recipientPolicy;
     private final int dailyLimit;
     private final Deque<Instant> attempts = new ArrayDeque<>();
 
     BrevoOtpEmailSender(ObjectMapper json, Clock clock, URI endpoint, Duration connectTimeout,
                        Duration requestTimeout, String apiKey, String senderEmail, String senderName,
                        String allowedRecipients, int dailyLimit) {
+        this(json, clock, endpoint, connectTimeout, requestTimeout, apiKey, senderEmail, senderName,
+                new OtpEmailRecipientPolicy(allowedRecipients, ""), dailyLimit);
+    }
+
+    BrevoOtpEmailSender(ObjectMapper json, Clock clock, URI endpoint, Duration connectTimeout,
+                       Duration requestTimeout, String apiKey, String senderEmail, String senderName,
+                       OtpEmailRecipientPolicy recipientPolicy, int dailyLimit) {
         if (apiKey.isBlank() || !apiKey.chars().allMatch(value -> value >= 33 && value <= 126)) {
             throw new IllegalStateException("Brevo OTP requires a valid API key configuration.");
         }
-        if (!isSingleAddress(senderEmail)) {
+        if (OtpEmailRecipientPolicy.normalizeValidAddress(senderEmail) == null) {
             throw new IllegalStateException("Brevo OTP requires a valid sender email.");
         }
         if (dailyLimit < 1 || dailyLimit > 300) {
@@ -80,14 +84,14 @@ final class BrevoOtpEmailSender implements OtpEmailSender, AutoCloseable {
         this.requestTimeout = requestTimeout;
         this.apiKey = apiKey;
         this.sender = new Address(senderEmail, senderName.isBlank() ? null : senderName.strip());
-        this.allowedRecipients = OtpEmailMessage.allowedRecipients(allowedRecipients);
+        this.recipientPolicy = recipientPolicy;
         this.dailyLimit = dailyLimit;
     }
 
     @Override
     public void sendVerificationCode(String recipient, String code, Instant expiresAt) {
-        String normalized = OtpEmailMessage.normalizeRecipient(recipient);
-        if (!allowedRecipients.contains(normalized) || !isSingleAddress(normalized)) {
+        String normalized = recipientPolicy.authorizedRecipient(recipient);
+        if (normalized == null) {
             throw OtpEmailMessage.deliveryUnavailable();
         }
 
@@ -158,16 +162,6 @@ final class BrevoOtpEmailSender implements OtpEmailSender, AutoCloseable {
         }
         attempts.addLast(now);
         return true;
-    }
-
-    private static boolean isSingleAddress(String value) {
-        try {
-            var address = new InternetAddress(value, true);
-            address.validate();
-            return !address.isGroup() && value.equals(address.getAddress()) && address.getPersonal() == null;
-        } catch (AddressException exception) {
-            return false;
-        }
     }
 
     private static String category(int status) {

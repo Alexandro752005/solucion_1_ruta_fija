@@ -83,7 +83,7 @@ class BrevoOtpEmailSenderTest {
             respond(exchange, 201, "{\"messageId\":\"synthetic-message\"}");
         });
         createSender(Duration.ofSeconds(3), Clock.fixed(NOW, ZoneOffset.UTC), 250);
-        sender.sendVerificationCode("  RECIPIENT@EXAMPLE.TEST ", CODE, NOW.plusSeconds(300));
+        sender.sendVerificationCode("RECIPIENT@EXAMPLE.TEST", CODE, NOW.plusSeconds(300));
 
         var request = captured.join();
         assertThat(request.method()).isEqualTo("POST");
@@ -201,6 +201,45 @@ class BrevoOtpEmailSenderTest {
         createSender(Duration.ofSeconds(3), Clock.fixed(NOW, ZoneOffset.UTC), 250);
         assertThatThrownBy(() -> sender.sendVerificationCode("other@example.test", CODE, NOW))
                 .isInstanceOf(ExternalServiceUnavailableException.class);
+        assertThat(requests.get()).isZero();
+    }
+
+    @Test
+    void allowsAnyValidGmailAddressUsingTheExactDomainPolicy() throws IOException {
+        var captured = new java.util.concurrent.CompletableFuture<JsonNode>();
+        serve(exchange -> {
+            captured.complete(json.readTree(exchange.getRequestBody()));
+            respond(exchange, 201, "{\"messageId\":\"synthetic\"}");
+        });
+        sender = new BrevoOtpEmailSender(json, Clock.fixed(NOW, ZoneOffset.UTC), endpoint,
+                Duration.ofSeconds(1), Duration.ofSeconds(3), KEY, SENDER, "Ruta",
+                new OtpEmailRecipientPolicy("", "gmail.com"), 250);
+
+        sender.sendVerificationCode("User.Name+tag@GmAiL.CoM", CODE, NOW.plusSeconds(300));
+
+        assertThat(captured.join().at("/to/0/email").asText()).isEqualTo("user.name+tag@gmail.com");
+        assertThat(requests.get()).isOne();
+    }
+
+    @Test
+    void rejectsMalformedOrMisleadingGmailRecipientsBeforeContactingTheProvider() throws IOException {
+        serve(exchange -> respond(exchange, 201, "{\"messageId\":\"unexpected\"}"));
+        sender = new BrevoOtpEmailSender(json, Clock.fixed(NOW, ZoneOffset.UTC), endpoint,
+                Duration.ofSeconds(1), Duration.ofSeconds(3), KEY, SENDER, "Ruta",
+                new OtpEmailRecipientPolicy("", "gmail.com"), 250);
+        var invalidRecipients = java.util.List.of(
+                "user@gmail.com.attacker.test",
+                "user@mail.gmail.com",
+                "user@gmail.com,attacker@example.test",
+                "not-an-email",
+                "user..name@gmail.com",
+                "user@gmail.com" + (char) 13 + "Bcc:attacker@example.test"
+        );
+
+        for (String invalidRecipient : invalidRecipients) {
+            assertThatThrownBy(() -> sender.sendVerificationCode(invalidRecipient, CODE, NOW))
+                    .isInstanceOf(ExternalServiceUnavailableException.class);
+        }
         assertThat(requests.get()).isZero();
     }
 

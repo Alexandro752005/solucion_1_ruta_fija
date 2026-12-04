@@ -20,6 +20,14 @@ class OtpEmailConfiguration {
         }
     }
 
+    @Bean
+    OtpEmailRecipientPolicy otpEmailRecipientPolicy(
+            @Value("${app.otp.email.allowed-recipients:}") String allowedRecipients,
+            @Value("${app.otp.email.allowed-domains:}") String allowedDomains
+    ) {
+        return new OtpEmailRecipientPolicy(allowedRecipients, allowedDomains);
+    }
+
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(name = "app.otp.email.provider", havingValue = "brevo")
     BrevoOtpEmailSender brevoOtpEmailSender(
@@ -29,7 +37,7 @@ class OtpEmailConfiguration {
             @Value("${app.otp.email.brevo.sender-email:}") String senderEmail,
             @Value("${app.otp.email.brevo.sender-name:}") String senderName,
             @Value("${app.otp.email.brevo.max-attempts-per-24h:250}") String maxAttempts,
-            @Value("${app.otp.email.allowed-recipients:}") String allowedRecipients
+            OtpEmailRecipientPolicy recipientPolicy
     ) {
         int dailyLimit;
         try {
@@ -38,6 +46,6 @@ class OtpEmailConfiguration {
             throw new IllegalStateException("Invalid Brevo OTP attempt limit. Configure 1 to 300.");
         }
         return new BrevoOtpEmailSender(json, clock, BREVO_ENDPOINT, Duration.ofSeconds(2),
-                Duration.ofSeconds(5), apiKey, senderEmail, senderName, allowedRecipients, dailyLimit);
+                Duration.ofSeconds(5), apiKey, senderEmail, senderName, recipientPolicy, dailyLimit);
     }
 }

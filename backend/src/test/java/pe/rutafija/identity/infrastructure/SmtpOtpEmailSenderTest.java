@@ -53,6 +53,41 @@ class SmtpOtpEmailSenderTest {
     }
 
     @Test
+    void allowsAnyValidGmailAddressUsingTheExactDomainPolicy() throws Exception {
+        JavaMailSender javaMailSender = mock(JavaMailSender.class);
+        MimeMessage mimeMessage = new MimeMessage(Session.getInstance(new Properties()));
+        when(javaMailSender.createMimeMessage()).thenReturn(mimeMessage);
+        OtpEmailSender sender = sender(javaMailSender, SENDER, "", "gmail.com");
+
+        sender.sendVerificationCode("User.Name+tag@GmAiL.CoM", "012345", Instant.parse("2026-10-14T17:05:00Z"));
+
+        verify(javaMailSender).send(mimeMessage);
+        assertThat(((InternetAddress) mimeMessage.getRecipients(Message.RecipientType.TO)[0]).getAddress())
+                .isEqualTo("user.name+tag@gmail.com");
+    }
+
+    @Test
+    void rejectsMalformedOrMisleadingGmailRecipientsBeforeContactingSmtp() {
+        JavaMailSender javaMailSender = mock(JavaMailSender.class);
+        OtpEmailSender sender = sender(javaMailSender, SENDER, "", "gmail.com");
+        var invalidRecipients = java.util.List.of(
+                "user@gmail.com.attacker.test",
+                "user@mail.gmail.com",
+                "user@gmail.com,attacker@example.test",
+                "not-an-email",
+                "user..name@gmail.com",
+                "user@gmail.com" + (char) 13 + "Bcc:attacker@example.test"
+        );
+
+        for (String invalidRecipient : invalidRecipients) {
+            assertThatThrownBy(() -> sender.sendVerificationCode(invalidRecipient, "012345",
+                    Instant.parse("2026-10-14T17:05:00Z")))
+                    .isInstanceOf(ExternalServiceUnavailableException.class);
+        }
+        verifyNoInteractions(javaMailSender);
+    }
+
+    @Test
     void rejectsEveryRecipientOutsideTheExplicitLocalPilotAllowlist() {
         JavaMailSender javaMailSender = mock(JavaMailSender.class);
         OtpEmailSender sender = sender(javaMailSender, SENDER, AUTHORIZED_RECIPIENT);
@@ -118,7 +153,8 @@ class SmtpOtpEmailSenderTest {
         var sender = new SmtpOtpEmailSender(beans.getBeanProvider(JavaMailSender.class),
                 missing.equals("username") ? "" : SENDER,
                 missing.equals("password") ? "" : SECRET,
-                missing.equals("sender") ? "" : SENDER, AUTHORIZED_RECIPIENT);
+                missing.equals("sender") ? "" : SENDER,
+                new OtpEmailRecipientPolicy(AUTHORIZED_RECIPIENT, ""));
 
         assertThatThrownBy(() -> sender.sendVerificationCode(AUTHORIZED_RECIPIENT, "012345",
                 Instant.parse("2026-10-14T17:05:00Z")))
@@ -131,9 +167,19 @@ class SmtpOtpEmailSenderTest {
             String configuredSender,
             String recipients
     ) {
+        return sender(javaMailSender, configuredSender, recipients, "");
+    }
+
+    private OtpEmailSender sender(
+            JavaMailSender javaMailSender,
+            String configuredSender,
+            String recipients,
+            String domains
+    ) {
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
         beanFactory.addBean("mailSender", javaMailSender);
         ObjectProvider<JavaMailSender> provider = beanFactory.getBeanProvider(JavaMailSender.class);
-        return new SmtpOtpEmailSender(provider, configuredSender, SECRET, SENDER, recipients);
+        return new SmtpOtpEmailSender(provider, configuredSender, SECRET, SENDER,
+                new OtpEmailRecipientPolicy(recipients, domains));
     }
 }

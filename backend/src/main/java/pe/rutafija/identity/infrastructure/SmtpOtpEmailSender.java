@@ -13,7 +13,6 @@ import pe.rutafija.identity.application.OtpEmailSender;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.Set;
 
 @Component
 @ConditionalOnProperty(name = "app.otp.email.provider", havingValue = "smtp", matchIfMissing = true)
@@ -23,37 +22,40 @@ public class SmtpOtpEmailSender implements OtpEmailSender {
     private final String username;
     private final String password;
     private final String allowedSender;
-    private final Set<String> allowedRecipients;
+    private final OtpEmailRecipientPolicy recipientPolicy;
 
     public SmtpOtpEmailSender(
             ObjectProvider<JavaMailSender> mailSenderProvider,
             @Value("${spring.mail.username:}") String username,
             @Value("${spring.mail.password:}") String password,
             @Value("${app.otp.email.allowed-sender:}") String allowedSender,
-            @Value("${app.otp.email.allowed-recipients:}") String allowedRecipients
+            OtpEmailRecipientPolicy recipientPolicy
     ) {
         this.mailSenderProvider = mailSenderProvider;
         this.username = username;
         this.password = password;
         this.allowedSender = allowedSender;
-        this.allowedRecipients = OtpEmailMessage.allowedRecipients(allowedRecipients);
+        this.recipientPolicy = recipientPolicy;
     }
 
     @Override
     public void sendVerificationCode(String recipient, String code, Instant expiresAt) {
-        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
-        if (mailSender == null
+        String authorizedRecipient = recipientPolicy.authorizedRecipient(recipient);
+        if (authorizedRecipient == null
                 || username.isBlank()
                 || password.isBlank()
-                || !username.equalsIgnoreCase(allowedSender.strip())
-                || !allowedRecipients.contains(OtpEmailMessage.normalizeRecipient(recipient))) {
+                || !username.equalsIgnoreCase(allowedSender.strip())) {
+            throw OtpEmailMessage.deliveryUnavailable();
+        }
+        JavaMailSender mailSender = mailSenderProvider.getIfAvailable();
+        if (mailSender == null) {
             throw OtpEmailMessage.deliveryUnavailable();
         }
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
             helper.setFrom(username);
-            helper.setTo(recipient);
+            helper.setTo(authorizedRecipient);
             helper.setSubject(OtpEmailMessage.SUBJECT);
             helper.setText(OtpEmailMessage.text(code, expiresAt), false);
             mailSender.send(message);
