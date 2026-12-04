@@ -1,48 +1,265 @@
 <article class="metrics" aria-labelledby="metrics-title">
   <header class="metrics-header">
     <div>
+      <p class="eyebrow">Administración · monitoreo técnico</p>
       <h1 id="metrics-title">Métricas de la plataforma</h1>
-      <p>Datos técnicos compartidos de la plataforma</p>
+      <p>Lecturas compartidas del proceso Java y sus recursos configurados.</p>
     </div>
-    <button type="button" [disabled]="loading() || !canRefresh()" (click)="refresh()">Actualizar</button>
+    <button type="button" [disabled]="loading() || !canRefresh()" (click)="refresh()">
+      <span aria-hidden="true">↻</span> Actualizar
+    </button>
   </header>
 
-  <div class="feedback" role="status">
+  <div class="feedback" role="status" aria-live="polite">
     @if (loading()) {
-      <p>{{ snapshot() ? 'Actualizando métricas…' : 'Cargando métricas…' }}</p>
+      <p><span class="loading-mark" aria-hidden="true"></span>{{ snapshot() ? 'Actualizando métricas…' : 'Cargando métricas…' }}</p>
     } @else if (failure() === 'access') {
-      <p class="warning">El acceso a métricas ya no está disponible para esta sesión.</p>
+      <p class="message message-error">El acceso a métricas ya no está disponible para esta sesión.</p>
     } @else if (failure() === 'temporary') {
-      <p class="warning">
-        {{ snapshot() ? 'No se pudo actualizar. Se muestran los últimos datos disponibles.' : 'No se pudieron cargar las métricas.' }}
+      <p class="message message-warning">
+        {{ snapshot() ? 'No se pudo actualizar. Se conservan los últimos datos válidos.' : 'No se pudieron cargar las métricas.' }}
       </p>
     }
-    @if (snapshot(); as current) {
-      <p>Última lectura <time [attr.datetime]="current.observedAt">{{ observedAt() }}</time></p>
-    }
   </div>
-  @if (snapshot() && failure() === 'temporary') {
-    <p class="age">Antigüedad de la lectura anterior: {{ ageSeconds() }} s</p>
-  }
 
   @if (snapshot(); as current) {
-    @for (section of sections; track section.name; let i = $index) {
-      <section [attr.aria-labelledby]="'metrics-section-' + i">
-        <h2 [id]="'metrics-section-' + i">{{ section.name }}</h2>
-        <dl class="readings">
-          @for (metric of section.metrics; track metric.key) {
-            <div class="reading">
-              <dt>{{ metric.name }}</dt>
-              <dd [class.unavailable]="current[metric.key]?.status !== 'AVAILABLE'">{{ display(current[metric.key]) }}</dd>
-              @if (metric.key === 'heapUsedMiB') {
-                @if (heap(); as memory) {
-                  <dd><progress aria-label="Proporción de memoria heap usada" [value]="memory.used" [max]="memory.max"></progress></dd>
+    <div class="freshness" [class.is-stale]="isStale()">
+      <p>
+        <span class="freshness-dot" aria-hidden="true"></span>
+        Última observación:
+        <time [attr.datetime]="current.observedAt">{{ observedAt() }}</time>
+      </p>
+      <p data-age>
+        {{ isStale() ? 'Lectura antigua' : 'Lectura reciente' }} · antigüedad {{ ageSeconds() }} s
+      </p>
+    </div>
+
+    <section class="panel-section" aria-labelledby="section-general">
+      <div class="section-heading">
+        <span class="section-index">A</span>
+        <div><h2 id="section-general">Estado general</h2><p>Condición observada en el último corte.</p></div>
+      </div>
+      <div class="overview-grid">
+        @for (card of stateCards; track card.key) {
+          <article class="metric-card overview-card">
+            @if (card.key === 'uptimeSeconds') {
+              <div class="card-top"><span class="metric-icon uptime" aria-hidden="true">◷</span><span class="card-kicker">Proceso Java</span></div>
+              <h3>{{ card.name }}</h3>
+              <p class="main-value">{{ value(card.key) }}</p>
+              <p class="card-note">Tiempo transcurrido desde el arranque observado; no representa disponibilidad histórica.</p>
+            } @else {
+              <div class="card-top">
+                <span class="metric-icon" [class.icon-backend]="card.key === 'backend'" [class.icon-database]="card.key === 'database'" aria-hidden="true">
+                  {{ card.key === 'backend' ? '⌘' : '▤' }}
+                </span>
+                <span class="state-pill" [class.state-up]="stateClass(card.key) === 'up'" [class.state-down]="stateClass(card.key) === 'down'" [class.state-unavailable]="stateClass(card.key) === 'unavailable'">
+                  <span aria-hidden="true">{{ stateClass(card.key) === 'up' ? '●' : stateClass(card.key) === 'down' ? '●' : '○' }}</span>
+                  {{ value(card.key) }}
+                </span>
+              </div>
+              <h3>{{ card.name }}</h3>
+              <p class="card-note">
+                {{ stateClass(card.key) === 'unavailable' ? 'No se recibió un estado válido.' : stateClass(card.key) === 'down' ? 'El último estado válido fue DOWN.' : 'Estado informado por la lectura de la plataforma.' }}
+              </p>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    <section class="panel-section" aria-labelledby="section-resources">
+      <div class="section-heading">
+        <span class="section-index">B</span>
+        <div><h2 id="section-resources">Consumo de recursos</h2><p>Valores del proceso Java observados en el último corte.</p></div>
+      </div>
+      <div class="resource-grid">
+        <article class="metric-card resource-card heap-card">
+          <div class="card-top"><span class="metric-icon heap-icon" aria-hidden="true">◉</span><span class="card-kicker">Memoria de proceso</span></div>
+          <h3>Memoria heap</h3>
+          @if (heap(); as memory) {
+            <div class="heap-layout">
+              <svg class="heap-chart" data-chart="heap" viewBox="0 0 120 120" role="img"
+                [attr.aria-label]="'Heap usado ' + memory.used + ' MiB de ' + memory.max + ' MiB; ' + percentLabel(memory.percent)">
+                <circle class="gauge-track" data-gauge-track cx="60" cy="60" r="46"></circle>
+                @if (heapFill(); as fill) {
+                  <path class="gauge-fill heap-fill" data-gauge-fill [attr.d]="fill"></path>
+                }
+                <text class="gauge-center" x="60" y="57">{{ percentLabel(memory.percent) }}</text>
+                <text class="gauge-caption" x="60" y="74">del máximo</text>
+              </svg>
+              <dl class="value-list">
+                <div><dt>Usado</dt><dd>{{ value('heapUsedMiB') }}</dd></div>
+                <div><dt>Máximo</dt><dd>{{ value('heapMaxMiB') }}</dd></div>
+                <div><dt>Margen respecto al máximo</dt><dd>{{ formatMiB(memory.remaining) }}</dd></div>
+              </dl>
+            </div>
+          } @else {
+            <div class="heap-layout">
+              <p class="unavailable-note">{{ value('heapUsedMiB') }}</p>
+              <dl class="value-list">
+                <div><dt>Usado</dt><dd>{{ value('heapUsedMiB') }}</dd></div>
+                <div><dt>Máximo</dt><dd>{{ value('heapMaxMiB') }}</dd></div>
+              </dl>
+            </div>
+            <p class="card-note">{{ heapMessage() }}</p>
+          }
+          <p class="card-note">El margen se calcula frente al máximo del heap; no representa RAM libre del servidor.</p>
+        </article>
+
+        <article class="metric-card resource-card cpu-card">
+          <div class="card-top"><span class="metric-icon cpu-icon" aria-hidden="true">◔</span><span class="card-kicker">Proceso Java</span></div>
+          <h3>CPU del proceso</h3>
+          @if (cpuPercent() !== null) {
+            <svg class="cpu-chart" data-chart="cpu" viewBox="0 0 120 72" role="img"
+              [attr.aria-label]="'CPU del proceso Java ' + value('processCpuPercent')">
+              <path class="gauge-track" data-gauge-track [attr.d]="cpuTrack()"></path>
+              @if (cpuFill(); as fill) {
+                <path class="gauge-fill cpu-fill" data-gauge-fill [attr.d]="fill"></path>
+              }
+              <text class="cpu-center" x="60" y="59">{{ percentLabel(cpuPercent()!) }}</text>
+            </svg>
+          } @else {
+            <div class="cpu-chart-placeholder">{{ value('processCpuPercent') }}</div>
+          }
+          <p class="main-value">{{ value('processCpuPercent') }}</p>
+          <p class="card-note">Uso de CPU del proceso Java; no es el consumo total del servidor.</p>
+        </article>
+
+        <article class="metric-card resource-card">
+          <div class="card-top"><span class="metric-icon nonheap-icon" aria-hidden="true">▱</span><span class="card-kicker">Memoria JVM</span></div>
+          <h3>Memoria no heap</h3>
+          <p class="main-value">{{ value('nonHeapUsedMiB') }}</p>
+          <svg class="mini-chart" viewBox="0 0 180 48" role="img" aria-label="Evolución observada de la memoria no heap">
+            @for (segment of nonHeapSeries().segments; track $index) {
+              <path class="mini-line" [attr.d]="linePath(segment, true)"></path>
+            }
+            @for (point of nonHeapSeries().points; track point.id) {
+              @if (point.value !== null) { <circle class="mini-point nonheap-point" [attr.cx]="point.x" [attr.cy]="miniY(point)" r="3"></circle> }
+            }
+          </svg>
+          @if (historyCount() < 2) { <p class="card-note">Recopilando datos para mostrar la evolución.</p> }
+          <p class="card-note">MiB observados. No hay un máximo acreditado para calcular utilización.</p>
+        </article>
+
+        <article class="metric-card resource-card">
+          <div class="card-top"><span class="metric-icon thread-icon" aria-hidden="true">⋮</span><span class="card-kicker">Proceso Java</span></div>
+          <h3>Hilos vivos de la JVM</h3>
+          <p class="main-value">{{ value('liveThreads') }}</p>
+          <svg class="mini-chart" viewBox="0 0 180 48" role="img" aria-label="Evolución observada de los hilos vivos de la JVM">
+            @for (segment of threadSeries().segments; track $index) {
+              <path class="mini-line thread-line" [attr.d]="linePath(segment, true)"></path>
+            }
+            @for (point of threadSeries().points; track point.id) {
+              @if (point.value !== null) { <circle class="mini-point thread-point" [attr.cx]="point.x" [attr.cy]="miniY(point)" r="3"></circle> }
+            }
+          </svg>
+          @if (historyCount() < 2) { <p class="card-note">Recopilando datos para mostrar la evolución.</p> }
+          <p class="card-note">Cantidad observada; el contrato no define capacidad máxima ni saturación.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel-section" aria-labelledby="section-performance">
+      <div class="section-heading">
+        <span class="section-index">C</span>
+        <div><h2 id="section-performance">Rendimiento y evolución</h2><p>Serie temporal local formada solo por respuestas válidas recibidas.</p></div>
+      </div>
+      <article class="metric-card trend-card">
+        <div class="trend-heading">
+          <div><h3>{{ selectedMeta().name }}</h3><p>Historial en memoria · {{ historyCount() }} de 60 observaciones</p></div>
+          <label for="trend-select">Métrica del gráfico</label>
+          <select id="trend-select" data-trend-select [value]="selectedTrend()" (change)="onTrendSelection($event)">
+            @for (option of trendOptions; track option.key) {
+              <option [value]="option.key">{{ option.name }}</option>
+            }
+          </select>
+        </div>
+        @if (selectedSeries().validCount === 0) {
+          <p class="empty-chart">No hay observaciones válidas de esta métrica.</p>
+        } @else {
+          <div class="trend-plot-wrap">
+            <svg class="trend-chart" data-trend-chart data-trend-plot viewBox="0 0 720 205" role="group" tabindex="0"
+              aria-label="Gráfico temporal. Use las flechas para seleccionar una observación, Enter para mostrar su valor y Escape para cerrar el tooltip."
+              [attr.aria-describedby]="tooltipOpen() ? 'trend-tooltip' : null" (keydown)="onTrendKeydown($event)">
+              @for (tick of selectedSeries().axis; track $index) {
+                <line class="grid-line" x1="68" x2="692" [attr.y1]="axisY(tick) + 1" [attr.y2]="axisY(tick) + 1"></line>
+                <text class="axis-label" x="64" [attr.y]="axisY(tick) + 4" text-anchor="end">{{ axisLabel(tick) }}</text>
+              }
+              @for (point of plotPoints(); track point.id) {
+                @if (point.breakBefore) {
+                  <line class="coverage-break-line" data-coverage-break [attr.x1]="pointX(point)" [attr.x2]="pointX(point)" y1="18" y2="169"></line>
                 }
               }
-            </div>
-          }
-        </dl>
-      </section>
-    }
+              @for (segment of selectedSeries().segments; track $index) {
+                <path class="trend-line" [attr.d]="linePath(segment)"></path>
+              }
+              @for (point of plotPoints(); track point.id) {
+                @if (point.value !== null) {
+                  <circle class="trend-point" [class.point-active]="activePointId() === point.id" data-trend-point
+                    [attr.cx]="pointX(point)" [attr.cy]="pointY(point)" r="4.5" tabindex="-1"
+                    [attr.aria-label]="timeLabel(point) + ': ' + trendValue(point)"
+                    (pointerenter)="openPoint(point)" (focus)="openPoint(point)"></circle>
+                }
+              }
+              <text class="axis-label" x="72" y="192">{{ timeLabel(plotPoints()[0]) }}</text>
+              <text class="axis-label" x="692" y="192" text-anchor="end">{{ timeLabel(plotPoints()[plotPoints().length - 1]) }}</text>
+            </svg>
+            @if (tooltipPoint(); as point) {
+              <p id="trend-tooltip" data-trend-tooltip role="status">
+                {{ timeLabel(point) }} · {{ trendValue(point) }}
+              </p>
+            }
+          </div>
+        }
+        @if (selectedSeries().validCount < 2) {
+          <p class="collection-note">Recopilando datos para mostrar la evolución. Un punto aislado no representa una tendencia.</p>
+        }
+        @if (hasCoverageBreak()) {
+          <p class="coverage-note">La línea se interrumpe donde falta continuidad de observaciones; esos intervalos no se interpolan.</p>
+        }
+        @if (history().restartDetected) {
+          <p class="restart-note">La serie se reinició tras una disminución del uptime. El proceso pudo reiniciarse; el contrato no identifica la instancia ni la causa.</p>
+        }
+        <p class="threshold-note">Un intervalo superior a 90 s corta la línea y una antigüedad desde 120 s marca la lectura como antigua. Son criterios visuales, no un SLA.</p>
+
+        <details class="observations" data-observations>
+          <summary>Tabla de observaciones ({{ historyCount() }})</summary>
+          <div class="table-scroll">
+            <table>
+              <caption>Valores de {{ selectedMeta().name }} recibidos en cada observación local.</caption>
+              <thead><tr><th scope="col">Corte observado</th><th scope="col">{{ selectedMeta().name }}</th><th scope="col">Continuidad</th></tr></thead>
+              <tbody>
+                @for (item of observationsNewest(); track item.instant) {
+                  <tr>
+                    <td><time [attr.datetime]="item.snapshot.observedAt">{{ item.snapshot.observedAt }}</time></td>
+                    <td>{{ exactValue(item.snapshot, selectedTrend()) }}</td>
+                    <td>{{ item.breakBefore ? 'Interrupción previa' : 'Serie observada' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </article>
+    </section>
+
+    <section class="panel-section" aria-labelledby="section-connections">
+      <div class="section-heading">
+        <span class="section-index">D</span>
+        <div><h2 id="section-connections">Conexiones</h2><p>Capacidad configurada informada por el backend.</p></div>
+      </div>
+      <article class="metric-card connection-card">
+        <div class="card-top"><span class="metric-icon connection-icon" aria-hidden="true">⇄</span><span class="card-kicker">Pool JDBC</span></div>
+        <h3>Capacidad máxima configurada</h3>
+        <p class="main-value">{{ value('poolMaxConnections') }}</p>
+        <p class="card-note">Este valor describe el límite configurado; no informa conexiones activas, libres ni pendientes.</p>
+      </article>
+    </section>
+  } @else {
+    <div class="empty-state" role="status">
+      <span class="empty-state-mark" aria-hidden="true">◌</span>
+      <h2>{{ failure() === 'access' ? 'Acceso no disponible' : failure() === 'temporary' ? 'Métricas temporalmente no disponibles' : 'Esperando la primera lectura' }}</h2>
+      <p>{{ failure() === 'access' ? 'La autorización de esta sesión ya no permite consultar las métricas.' : 'Los indicadores aparecerán cuando llegue una respuesta válida del endpoint de métricas.' }}</p>
+    </div>
   }
 </article>
